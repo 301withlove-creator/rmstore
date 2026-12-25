@@ -1,0 +1,6 @@
+{
+  "name": "NusaOTP — Baileys WhatsApp OTP & API Gateway",
+  "description": "Platform gateway pengiriman OTP WhatsApp berbasis Baileys dengan REST API dinamis otomatis mengikuti domain hosting, manajemen pengguna berbasis database, dan dokumentasi integrasi interaktif.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

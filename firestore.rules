@@ -1,0 +1,339 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == '301withlove@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrapAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // 3. Entity Validation Blueprints (mirroring firebase-blueprint.json)
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'monthlyQuota', 'otpSentThisMonth', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'status', 'monthlyQuota', 'otpSentThisMonth', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isOptionalString(data, 'photoURL', 500)
+        && data.role in ['admin', 'operator', 'user']
+        && data.status in ['active', 'suspended']
+        && data.monthlyQuota is int && data.monthlyQuota >= 0 && data.monthlyQuota <= 10000000
+        && data.otpSentThisMonth is int && data.otpSentThisMonth >= 0 && data.otpSentThisMonth <= 10000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDevice(data, deviceId) {
+      return data.keys().hasAll(['deviceId', 'ownerId', 'name', 'status', 'autoReconnect', 'webhookEnabled', 'totalSent', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['deviceId', 'ownerId', 'name', 'phoneNumber', 'status', 'autoReconnect', 'webhookUrl', 'webhookEnabled', 'totalSent', 'lastConnectedAt', 'createdAt', 'updatedAt'])
+        && data.deviceId is string && data.deviceId == deviceId && isValidId(data.deviceId)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isOptionalString(data, 'phoneNumber', 32)
+        && data.status in ['disconnected', 'qr_pending', 'pairing', 'connected']
+        && data.autoReconnect is bool
+        && isOptionalString(data, 'webhookUrl', 500)
+        && data.webhookEnabled is bool
+        && data.totalSent is int && data.totalSent >= 0 && data.totalSent <= 100000000
+        && (!('lastConnectedAt' in data) || data.lastConnectedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiKey(data, keyId) {
+      return data.keys().hasAll(['keyId', 'ownerId', 'name', 'keyPrefix', 'keyHash', 'deviceId', 'allowedOrigins', 'scopes', 'status', 'rateLimitPerMinute', 'totalRequests', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['keyId', 'ownerId', 'name', 'keyPrefix', 'keyHash', 'deviceId', 'allowedOrigins', 'scopes', 'status', 'rateLimitPerMinute', 'totalRequests', 'lastUsedAt', 'createdAt', 'updatedAt'])
+        && data.keyId is string && data.keyId == keyId && isValidId(data.keyId)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.keyPrefix is string && data.keyPrefix.size() >= 6 && data.keyPrefix.size() <= 28
+        && data.keyHash is string && data.keyHash.size() == 64 && data.keyHash.matches('^[a-f0-9]{64}$')
+        && data.deviceId is string && isValidId(data.deviceId)
+        && data.allowedOrigins is string && data.allowedOrigins.size() <= 300
+        && data.scopes is list && data.scopes.size() >= 1 && data.scopes.size() <= 6
+        && data.scopes[0] is string
+        && data.scopes.hasOnly(['otp:send', 'otp:verify', 'message:send', 'device:read', 'logs:read'])
+        && data.status in ['active', 'revoked']
+        && data.rateLimitPerMinute is int && data.rateLimitPerMinute >= 1 && data.rateLimitPerMinute <= 6000
+        && data.totalRequests is int && data.totalRequests >= 0 && data.totalRequests <= 100000000
+        && (!('lastUsedAt' in data) || data.lastUsedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOtpTemplate(data, templateId) {
+      return data.keys().hasAll(['templateId', 'ownerId', 'name', 'appName', 'messageBody', 'codeLength', 'expiryMinutes', 'isDefault', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['templateId', 'ownerId', 'name', 'appName', 'messageBody', 'codeLength', 'expiryMinutes', 'isDefault', 'createdAt', 'updatedAt'])
+        && data.templateId is string && data.templateId == templateId && isValidId(data.templateId)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 60
+        && data.messageBody is string && data.messageBody.size() >= 5 && data.messageBody.size() <= 500
+        && data.codeLength is int && data.codeLength >= 4 && data.codeLength <= 8
+        && data.expiryMinutes is int && data.expiryMinutes >= 1 && data.expiryMinutes <= 60
+        && data.isDefault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOtpLog(data, logId) {
+      return data.keys().hasAll(['logId', 'ownerId', 'deviceId', 'recipient', 'channel', 'appName', 'status', 'mode', 'messagePreview', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['logId', 'ownerId', 'deviceId', 'apiKeyId', 'recipient', 'channel', 'appName', 'status', 'mode', 'messagePreview', 'externalRef', 'errorMessage', 'verifiedAt', 'createdAt', 'updatedAt'])
+        && data.logId is string && data.logId == logId && isValidId(data.logId)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.deviceId is string && isValidId(data.deviceId)
+        && isOptionalString(data, 'apiKeyId', 128)
+        && data.recipient is string && data.recipient.size() >= 6 && data.recipient.size() <= 32
+        && data.channel in ['whatsapp_otp', 'whatsapp_text']
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 60
+        && data.status in ['queued', 'sent', 'verified', 'expired', 'failed']
+        && data.mode in ['live', 'simulation']
+        && data.messagePreview is string && data.messagePreview.size() <= 240
+        && isOptionalString(data, 'externalRef', 120)
+        && isOptionalString(data, 'errorMessage', 240)
+        && (!('verifiedAt' in data) || data.verifiedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGatewaySettings(data, settingId) {
+      return data.keys().hasAll(['settingId', 'defaultMonthlyQuota', 'defaultRateLimit', 'defaultOtpExpiryMinutes', 'requireOriginCheck', 'maintenanceMode', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['settingId', 'defaultMonthlyQuota', 'defaultRateLimit', 'defaultOtpExpiryMinutes', 'requireOriginCheck', 'maintenanceMode', 'updatedBy', 'updatedAt'])
+        && data.settingId is string && data.settingId == settingId && isValidId(data.settingId)
+        && data.defaultMonthlyQuota is int && data.defaultMonthlyQuota >= 10 && data.defaultMonthlyQuota <= 10000000
+        && data.defaultRateLimit is int && data.defaultRateLimit >= 1 && data.defaultRateLimit <= 6000
+        && data.defaultOtpExpiryMinutes is int && data.defaultOtpExpiryMinutes >= 1 && data.defaultOtpExpiryMinutes <= 60
+        && data.requireOriginCheck is bool
+        && data.maintenanceMode is bool
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // Users (PII isolated to owner or admin; list restricted to admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapAdmin() && incoming().role == 'admin') ||
+          (incoming().role == 'user' && incoming().status == 'active' && incoming().monthlyQuota == 1000 && incoming().otpSentThisMonth == 0)
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin user management
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'status', 'monthlyQuota', 'otpSentThisMonth', 'updatedAt'])) ||
+          // Tier 2: Owner updates own profile details only
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])) ||
+          // Tier 2: Owner increments own sent OTP counter by 1
+          (isOwner(userId) && existing().status == 'active' && incoming().otpSentThisMonth == existing().otpSentThisMonth + 1 && incoming().otpSentThisMonth <= existing().monthlyQuota && incoming().diff(existing()).affectedKeys().hasOnly(['otpSentThisMonth', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // Admin Role Lookup Collection
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminRecord(incoming(), adminUid) && incoming().grantedBy == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    // Baileys WhatsApp Devices
+    match /devices/{deviceId} {
+      allow get: if isValidId(deviceId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(deviceId)
+        && isValidDevice(incoming(), deviceId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().totalSent == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(deviceId)
+        && isValidDevice(incoming(), deviceId)
+        && incoming().deviceId == existing().deviceId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phoneNumber', 'status', 'autoReconnect', 'webhookUrl', 'webhookEnabled', 'totalSent', 'lastConnectedAt', 'updatedAt'])) ||
+          // Owner updates device configuration & session status
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phoneNumber', 'status', 'autoReconnect', 'webhookUrl', 'webhookEnabled', 'lastConnectedAt', 'updatedAt'])) ||
+          // Owner increments sent counter cleanly
+          (isOwner(existing().ownerId) && incoming().totalSent == existing().totalSent + 1 && incoming().diff(existing()).affectedKeys().hasOnly(['totalSent', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() && isValidId(deviceId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // API Keys (hashed SHA-256 only)
+    match /apiKeys/{keyId} {
+      allow get: if isValidId(keyId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(keyId)
+        && isValidApiKey(incoming(), keyId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().totalRequests == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/devices/$(incoming().deviceId))
+        && (get(/databases/$(database)/documents/devices/$(incoming().deviceId)).data.ownerId == request.auth.uid || isAdmin());
+
+      allow update: if isVerified()
+        && isValidId(keyId)
+        && isValidApiKey(incoming(), keyId)
+        && incoming().keyId == existing().keyId
+        && incoming().ownerId == existing().ownerId
+        && incoming().keyHash == existing().keyHash
+        && incoming().keyPrefix == existing().keyPrefix
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'deviceId', 'allowedOrigins', 'scopes', 'status', 'rateLimitPerMinute', 'totalRequests', 'lastUsedAt', 'updatedAt'])) ||
+          // Terminal state lock: non-admin cannot reactivate a revoked key
+          (isOwner(existing().ownerId) && existing().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'deviceId', 'allowedOrigins', 'scopes', 'status', 'rateLimitPerMinute', 'updatedAt'])) ||
+          (isOwner(existing().ownerId) && existing().status == 'active' && incoming().totalRequests == existing().totalRequests + 1 && incoming().diff(existing()).affectedKeys().hasOnly(['totalRequests', 'lastUsedAt', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() && isValidId(keyId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // OTP Templates
+    match /otpTemplates/{templateId} {
+      allow get: if isValidId(templateId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(templateId)
+        && isValidOtpTemplate(incoming(), templateId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(templateId)
+        && isValidOtpTemplate(incoming(), templateId)
+        && incoming().templateId == existing().templateId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          isOwner(existing().ownerId)
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'appName', 'messageBody', 'codeLength', 'expiryMinutes', 'isDefault', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(templateId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // OTP Delivery Logs
+    match /otpLogs/{logId} {
+      allow get: if isValidId(logId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidOtpLog(incoming(), logId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(logId)
+        && isValidOtpLog(incoming(), logId)
+        && incoming().logId == existing().logId
+        && incoming().ownerId == existing().ownerId
+        && incoming().deviceId == existing().deviceId
+        && incoming().recipient == existing().recipient
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'errorMessage', 'verifiedAt', 'updatedAt'])) ||
+          // Terminal state lock: once verified, expired, or failed, owner cannot rewrite outcome
+          (isOwner(existing().ownerId) && existing().status in ['queued', 'sent'] && incoming().status in ['sent', 'verified', 'expired', 'failed'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'errorMessage', 'verifiedAt', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() && isValidId(logId) && isAdmin();
+    }
+
+    // Global Gateway Settings
+    match /gatewaySettings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidGatewaySettings(incoming(), settingId) && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

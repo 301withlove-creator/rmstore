@@ -1,0 +1,403 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Akun pengguna platform NusaOTP beserta peran akses dan kuota OTP bulanan.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Firebase Auth pengguna."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Alamat email terverifikasi pengguna (PII)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nama tampilan pengguna."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "URL foto profil pengguna."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "operator", "user"],
+          "description": "Peran akses pengguna."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"],
+          "description": "Status keaktifan akun."
+        },
+        "monthlyQuota": {
+          "type": "integer",
+          "description": "Batas maksimum OTP per bulan."
+        },
+        "otpSentThisMonth": {
+          "type": "integer",
+          "description": "Jumlah OTP terkirim pada bulan berjalan."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "monthlyQuota", "otpSentThisMonth", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Daftar otorisasi administrator terverifikasi.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Device": {
+      "title": "Device",
+      "description": "Konfigurasi sesi perangkat WhatsApp Baileys.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phoneNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["disconnected", "qr_pending", "pairing", "connected"]
+        },
+        "autoReconnect": {
+          "type": "boolean"
+        },
+        "webhookUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "webhookEnabled": {
+          "type": "boolean"
+        },
+        "totalSent": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["deviceId", "ownerId", "name", "status", "autoReconnect", "webhookEnabled", "totalSent", "createdAt", "updatedAt"]
+    },
+    "ApiKey": {
+      "title": "ApiKey",
+      "description": "Kunci API integrasi website (hanya menyimpan hash SHA-256 dan prefix tersamar).",
+      "type": "object",
+      "properties": {
+        "keyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "keyPrefix": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 28
+        },
+        "keyHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "allowedOrigins": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "scopes": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "rateLimitPerMinute": {
+          "type": "integer"
+        },
+        "totalRequests": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["keyId", "ownerId", "name", "keyPrefix", "keyHash", "deviceId", "allowedOrigins", "scopes", "status", "rateLimitPerMinute", "totalRequests", "createdAt", "updatedAt"]
+    },
+    "OtpTemplate": {
+      "title": "OtpTemplate",
+      "description": "Templat pesan OTP yang dapat digunakan ulang oleh integrasi website.",
+      "type": "object",
+      "properties": {
+        "templateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "appName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "messageBody": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "codeLength": {
+          "type": "integer"
+        },
+        "expiryMinutes": {
+          "type": "integer"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["templateId", "ownerId", "name", "appName", "messageBody", "codeLength", "expiryMinutes", "isDefault", "createdAt", "updatedAt"]
+    },
+    "OtpLog": {
+      "title": "OtpLog",
+      "description": "Riwayat pengiriman dan verifikasi OTP (tanpa menyimpan kode OTP plaintext).",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "apiKeyId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["whatsapp_otp", "whatsapp_text"]
+        },
+        "appName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "sent", "verified", "expired", "failed"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["live", "simulation"]
+        },
+        "messagePreview": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "externalRef": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["logId", "ownerId", "deviceId", "recipient", "channel", "appName", "status", "mode", "messagePreview", "createdAt", "updatedAt"]
+    },
+    "GatewaySettings": {
+      "title": "GatewaySettings",
+      "description": "Pengaturan global gateway OTP (hanya admin).",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultMonthlyQuota": {
+          "type": "integer"
+        },
+        "defaultRateLimit": {
+          "type": "integer"
+        },
+        "defaultOtpExpiryMinutes": {
+          "type": "integer"
+        },
+        "requireOriginCheck": {
+          "type": "boolean"
+        },
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["settingId", "defaultMonthlyQuota", "defaultRateLimit", "defaultOtpExpiryMinutes", "requireOriginCheck", "maintenanceMode", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profil pengguna privat beserta peran akses dan kuota OTP."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Daftar UID administrator terverifikasi."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/Device" },
+      "description": "Perangkat WhatsApp Baileys milik pengguna."
+    },
+    "/apiKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/ApiKey" },
+      "description": "Hash SHA-256 kunci API integrasi milik pengguna."
+    },
+    "/otpTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/OtpTemplate" },
+      "description": "Templat pesan OTP milik pengguna."
+    },
+    "/otpLogs/{logId}": {
+      "schema": { "$ref": "#/entities/OtpLog" },
+      "description": "Riwayat pengiriman dan verifikasi OTP (tanpa kode plaintext)."
+    },
+    "/gatewaySettings/{settingId}": {
+      "schema": { "$ref": "#/entities/GatewaySettings" },
+      "description": "Pengaturan global platform yang hanya dikelola admin."
+    }
+  }
+}
